@@ -71,6 +71,11 @@ function home() {
     el("h2", {}, "Pick a different day"),
     el("div", { class: "row" }, ...Logic.DAYS.filter(d => d !== s.day)
       .map(d => button(NAMES[d], () => go({ name: "day", day: d })))),
+    el("h2", {}, "Look"),
+    el("div", { class: "row" }, ...[["light", "Light"], ["dark", "Dark"], ["auto", "iPhone"]].map(([value, text]) =>
+      el("button", { type: "button", ariaPressed: String(Theme.get() === value),
+        onclick: () => { Theme.set(value); draw(); } }, text))),
+    el("p", { class: "soft small hint" }, "“iPhone” matches your phone’s setting."),
     el("h2", {}, "Backup"),
     el("p", { class: "soft small" }, "Your workouts are stored only in this browser. Save a copy now and then."),
     el("div", { class: "row" },
@@ -134,12 +139,12 @@ function exercise() {
   return [
     button(`‹ ${NAMES[ex.day]}`, () => go({ name: "day", day: ex.day }), "link"),
     el("h1", {}, ex.name),
-    el("div", { class: "card" },
+    el("div", { class: "card hero" },
       el("p", { class: "soft" }, last ? `Last time · ${niceDate(last.date)}` : "Last time"),
-      ...(last ? last.sets.map((s, i) => el("div", {}, `Set ${i + 1}: ${setText(s)}`)) : [el("div", {}, "Nothing logged yet")])),
+      ...(last ? last.sets.map((s, i) => el("div", { class: "big" }, `Set ${i + 1}: ${setText(s)}`)) : [el("div", {}, "Nothing logged yet")])),
     el("div", { class: "card" },
       el("p", { class: "soft" }, best ? `PR · ${niceDate(best.date)}` : "PR"),
-      el("div", { class: best ? "big" : "" }, best ? setText(best) : "Nothing logged yet")),
+      el("div", { class: "pr" }, best ? setText(best) : "Nothing logged yet")),
     el("h2", {}, "Today"),
     ...now.map((s, i) => el("div", { class: "set" }, el("span", {}, `Set ${i + 1}: ${setText(s)}`),
       el("button", { type: "button", class: "link danger", ariaLabel: `Delete set ${i + 1}`,
