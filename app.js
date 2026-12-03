@@ -5,6 +5,7 @@ const NAMES = { push: "Push", pull: "Pull", legs: "Legs" };
 let data = null;
 let screen = { name: "home" };
 let message = "";
+let offlineReady = false;
 
 // ---------- Saving ----------
 function load() {
@@ -76,6 +77,7 @@ function home() {
       button("Save backup", saveBackup),
       button("Restore", () => document.getElementById("file").click())),
     note(),
+    offlineReady ? el("p", { class: "soft small" }, "Ready to use without internet.") : null,
   ];
 }
 
@@ -232,3 +234,16 @@ document.addEventListener("visibilitychange", () => {
 });
 refresh();
 draw();
+
+// Ask the browser to keep this data when it is short of space. It may say no.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+// Keep a copy of the app for use without internet (see sw.js).
+// Off on localhost unless the address ends in ?offline, so edits show right away.
+if ("serviceWorker" in navigator && isSecureContext &&
+    (location.hostname !== "localhost" || location.search === "?offline")) {
+  navigator.serviceWorker.register("sw.js")
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => { offlineReady = true; if (screen.name === "home" && !document.getElementById("dialog").open) draw(); })
+    .catch(() => {});
+}
