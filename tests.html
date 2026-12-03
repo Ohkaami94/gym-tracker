@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Gym Tracker tests</title>
+<pre id="out"></pre><script src="logic.js"></script><script>
+const lines = []; let failed = 0;
+function eq(name, got, want) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) failed++;
+  lines.push(`${ok ? "PASS" : "FAIL"} ${name}` + (ok ? "" : ` got ${JSON.stringify(got)} want ${JSON.stringify(want)}`));
+}
+function throws(name, f) { let t = false; try { f(); } catch { t = true; } eq(name, t, true); }
+let n = 0;
+const set = (date, weight, reps, day = "push", exerciseId = "a") => ({ id: "s" + ++n, exerciseId, day, date, at: n, weight, reps });
+const data = (...sets) => ({ version: 1, exercises: [{ id: "a", day: "push", name: "Bench" }, { id: "b", day: "legs", name: "Squat" }], sets });
+const T = "2026-12-03", S = d => Logic.suggestion(d, T);
+eq("first ever is push", S(data()), { day: "push", inProgress: false });
+eq("after push comes pull", S(data(set("2026-12-01", 1, 1))).day, "pull");
+eq("after pull comes legs, even days later", S(data(set("2026-11-01", 1, 1, "pull"))).day, "legs");
+eq("after legs comes push", S(data(set("2026-12-02", 1, 1, "legs"))).day, "push");
+eq("today stays on today", S(data(set(T, 1, 1, "pull"))), { day: "pull", inProgress: true });
+eq("two days in one date uses the later", S(data(set(T, 1, 1, "pull"), set(T, 1, 1, "legs"))).day, "legs");
+eq("no last time", Logic.lastTime(data(set(T, 1, 1)), "a", T), null);
+const l = Logic.lastTime(data(set("2026-11-20", 90, 5), set("2026-12-01", 100, 8), set("2026-12-01", 100, 7), set(T, 200, 1)), "a", T);
+eq("last time skips today and older", [l.date, l.sets.map(s => s.reps)], ["2026-12-01", [8, 7]]);
+eq("no PR", Logic.pr(data(), "a"), null);
+eq("heaviest is PR", Logic.pr(data(set("2026-11-01", 200, 1), set(T, 150, 12)), "a").weight, 200);
+eq("tie goes to more reps", Logic.pr(data(set("2026-11-01", 200, 1), set(T, 200, 3)), "a").reps, 3);
+eq("PR is per exercise", Logic.pr(data(set(T, 300, 1, "legs", "b")), "a"), null);
+eq("half pounds", Logic.parseSet("102.5", "8"), { weight: 102.5, reps: 8 });
+eq("comma decimal", Logic.parseSet("102,5", "8").weight, 102.5);
+eq("body weight zero", Logic.parseSet("0", "8").weight, 0);
+for (const [w, r] of [["", "8"], ["-5", "8"], ["abc", "8"], ["1e3", "8"], ["9999", "8"], ["100", ""], ["100", "0"], ["100", "2.5"]])
+  eq(`reject ${w}/${r}`, !!Logic.parseSet(w, r).error, true);
+eq("duplicate name", !!Logic.nameError(data(), "push", " bench "), true);
+eq("same name on another day", Logic.nameError(data(), "pull", "Bench"), "");
+eq("rename to itself", Logic.nameError(data(), "push", "Bench", "a"), "");
+const good = data(set(T, 100, 5));
+eq("backup round trip", Logic.parseData(JSON.stringify(good)), good);
+throws("reject garbage", () => Logic.parseData("hello"));
+throws("reject other json", () => Logic.parseData("{}"));
+throws("reject set with no exercise", () => Logic.parseData(JSON.stringify(data(set(T, 1, 1, "push", "zzz")))));
+throws("reject text weight", () => Logic.parseData(JSON.stringify(data({ ...set(T, 1, 1), weight: "1" }))));
+eq("local date", Logic.dateKey(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
+document.getElementById("out").textContent = `${lines.length - failed} passed, ${failed} failed\n` + lines.join("\n");
+</script></html>

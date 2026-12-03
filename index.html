@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gym Tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app"></main>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<dialog id="dialog">
+  <form method="dialog">
+    <p id="dialog-text"></p>
+    <div class="row"><button value="no">Cancel</button><button value="yes" id="dialog-yes" class="danger"></button></div>
+  </form>
+</dialog>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
