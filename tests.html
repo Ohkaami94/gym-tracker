@@ -53,6 +53,22 @@ throws("reject other json", () => Logic.parseData("{}"));
 throws("reject set with no exercise", () => Logic.parseData(JSON.stringify(data(set(T, 1, 1, "zzz")))));
 throws("reject text weight", () => Logic.parseData(JSON.stringify(data({ ...set(T, 1, 1), weight: "1" }))));
 throws("reject old data with bad day", () => Logic.parseData(JSON.stringify({ ...old, exercises: [{ id: "p", day: "arms", name: "x" }], sets: [] })));
+// Warm-ups and categories
+const w = (date, weight, reps) => ({ ...set(date, weight, reps), warmup: true });
+eq("warm-up not a PR", Logic.pr(data(w(T, 300, 5), set(T, 185, 5)), "a").weight, 185);
+eq("only warm-ups means no PR", Logic.pr(data(w(T, 300, 5)), "a"), null);
+eq("labels W then numbers", Logic.labels([w(T, 1, 1), w(T, 1, 1), set(T, 1, 1), set(T, 1, 1)]), ["W", "W", "1", "2"]);
+eq("warm-up between sets", Logic.labels([set(T, 1, 1), w(T, 1, 1), set(T, 1, 1)]), ["1", "W", "2"]);
+const own = { version: 2, exercises: [{ id: "x", name: "Landmine press", group: "Chest" }, { id: "y", name: "bench press", group: "Chest" }, { id: "z", name: "Sled push" }], sets: [] };
+const chest = Logic.namesIn(own, LIBRARY, "Chest");
+eq("own exercise at end of its category", chest[chest.length - 1], "Landmine press");
+eq("no double when name is built in", chest.filter(n => n.toLowerCase() === "bench press").length, 1);
+eq("no category, not listed", Object.keys(LIBRARY).some(g => Logic.namesIn(own, LIBRARY, g).includes("Sled push")), false);
+eq("groups match library", JSON.stringify(GROUPS), JSON.stringify(Object.keys(LIBRARY)));
+const saved = { ...own, sets: [{ ...set(T, 90, 6, "x"), warmup: true }, set(T, 185, 8, "x")] };
+eq("warm-up and category kept in backups", Logic.parseData(JSON.stringify(saved)), saved);
+throws("reject unknown category", () => Logic.parseData(JSON.stringify({ ...own, exercises: [{ id: "x", name: "a", group: "Cardio" }] })));
+throws("reject bad warm-up value", () => Logic.parseData(JSON.stringify({ ...saved, sets: [{ ...set(T, 1, 1, "x"), warmup: "yes" }] })));
 eq("local date", Logic.dateKey(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 document.getElementById("out").textContent = `${lines.length - failed} passed, ${failed} failed\n` + lines.join("\n");
 </script></html>

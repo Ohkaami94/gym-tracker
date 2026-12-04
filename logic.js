@@ -1,5 +1,7 @@
 // The rules of the app: last time, PRs, search, and reading saved data.
 // Nothing here touches the screen, so tests.html can check it directly.
+const GROUPS = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core"];
+
 const Logic = (() => {
   const emptyData = () => ({ version: 2, exercises: [], sets: [] });
 
@@ -20,9 +22,9 @@ const Logic = (() => {
     return { date, sets: older.filter(s => s.date === date) };
   }
 
-  // Heaviest weight. If weights tie, more reps wins.
+  // Heaviest working set (warm-ups don't count). If weights tie, more reps wins.
   function pr(data, exerciseId) {
-    return setsFor(data, exerciseId).reduce((best, s) =>
+    return setsFor(data, exerciseId).filter(s => !s.warmup).reduce((best, s) =>
       !best || s.weight > best.weight || (s.weight === best.weight && s.reps > best.reps)
         ? s : best, null);
   }
@@ -64,6 +66,21 @@ const Logic = (() => {
     return "";
   }
 
+  // Labels for a list of sets: "W" for warm-ups, 1, 2, 3 for working sets.
+  function labels(sets) {
+    let n = 0;
+    return sets.map(s => (s.warmup ? "W" : String(++n)));
+  }
+
+  // Exercise names for one category: the built-in ones, then your own in that category.
+  function namesIn(data, library, group) {
+    const builtIn = library[group] || [];
+    const seen = new Set(builtIn.map(key));
+    const own = data.exercises.filter(e => e.group === group && !seen.has(key(e.name))).map(e => e.name)
+      .sort((a, b) => a.localeCompare(b));
+    return [...builtIn, ...own];
+  }
+
   const findByName = (data, name) => data.exercises.find(e => key(e.name) === key(name)) || null;
 
   // Reads saved data or a backup, from this version or the push/pull/legs one.
@@ -75,14 +92,16 @@ const Logic = (() => {
     const ids = new Set();
     for (const e of d.exercises) {
       if (!e || typeof e.id !== "string" || typeof e.name !== "string" || !e.name.trim() || ids.has(e.id) ||
-          (d.version === 1 && !["push", "pull", "legs"].includes(e.day))) throw new Error("Bad exercise");
+          (d.version === 1 && !["push", "pull", "legs"].includes(e.day)) ||
+          (e.group !== undefined && !GROUPS.includes(e.group))) throw new Error("Bad exercise");
       ids.add(e.id);
     }
     const setIds = new Set();
     for (const s of d.sets) {
       if (!s || typeof s.id !== "string" || setIds.has(s.id) || !ids.has(s.exerciseId) ||
           !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !Number.isFinite(s.at) ||
-          !Number.isFinite(s.weight) || s.weight < 0 || !Number.isInteger(s.reps) || s.reps < 1)
+          !Number.isFinite(s.weight) || s.weight < 0 || !Number.isInteger(s.reps) || s.reps < 1 ||
+          (s.warmup !== undefined && typeof s.warmup !== "boolean"))
         throw new Error("Bad set");
       setIds.add(s.id);
     }
@@ -92,11 +111,11 @@ const Logic = (() => {
       const k = key(e.name);
       if (keep[k]) { moveTo[e.id] = keep[k]; continue; }
       keep[k] = e.id; moveTo[e.id] = e.id;
-      exercises.push({ id: e.id, name: e.name.trim() });
+      exercises.push(e.group ? { id: e.id, name: e.name.trim(), group: e.group } : { id: e.id, name: e.name.trim() });
     }
-    const sets = d.sets.map(s => ({ id: s.id, exerciseId: moveTo[s.exerciseId], date: s.date, at: s.at, weight: s.weight, reps: s.reps }));
+    const sets = d.sets.map(s => ({ id: s.id, exerciseId: moveTo[s.exerciseId], date: s.date, at: s.at, weight: s.weight, reps: s.reps, ...(s.warmup ? { warmup: true } : {}) }));
     return { version: 2, exercises, sets };
   }
 
-  return { emptyData, dateKey, lastTime, pr, byRecent, matches, parseSet, nameError, findByName, parseData };
+  return { emptyData, dateKey, lastTime, pr, labels, namesIn, byRecent, matches, parseSet, nameError, findByName, parseData };
 })();

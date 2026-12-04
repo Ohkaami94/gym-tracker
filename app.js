@@ -60,11 +60,6 @@ function ask(text, yes, action) {
 
 const note = () => el("p", { class: "error", role: "alert" }, message);
 
-// Opens a saved exercise, or a new one that is saved with its first set.
-function open(name) {
-  const saved = Logic.findByName(data, name);
-  go(saved ? { name: "exercise", id: saved.id } : { name: "exercise", draft: name.trim() });
-}
 
 // ---------- Icons (fixed drawings, never user text) ----------
 const ICON = {
@@ -80,11 +75,14 @@ const group = (...rows) => el("div", { class: "group" }, ...rows);
 const setView = s => el("span", {}, el("span", { class: "num" }, String(s.weight)), el("span", { class: "unit" }, "lb"),
   el("span", { class: "unit" }, "×"), el("span", { class: "num" }, String(s.reps)));
 let openGroup = null; // which category is expanded on the home screen
+let addingIn = null;  // category whose Add exercise box is showing
+let warmup = false;   // Warm-up toggle on the exercise screen
 
 // Opens a saved exercise, or a new one that is saved with its first set.
-function open(name) {
+function open(name, group) {
   const saved = Logic.findByName(data, name);
-  go(saved ? { name: "exercise", id: saved.id } : { name: "exercise", draft: name.trim() });
+  warmup = false;
+  go(saved ? { name: "exercise", id: saved.id } : { name: "exercise", draft: name.trim(), group });
 }
 
 // ---------- Home: recent exercises, categories and search ----------
@@ -95,7 +93,7 @@ function summary(name) {
   const count = data.sets.filter(s => s.exerciseId === ex.id && s.date === today).length;
   const last = Logic.lastTime(data, ex.id, today);
   return [count ? `${count} ${count === 1 ? "set" : "sets"} today` : "",
-    last ? `Last: ${last.sets.map(setText).join(", ")}` : (count ? "" : "No earlier workout")].filter(Boolean).join(" · ");
+    last && last.sets.some(s => !s.warmup) ? `Last: ${last.sets.filter(s => !s.warmup).map(setText).join(", ")}` : (count ? "" : "No earlier workout")].filter(Boolean).join(" · ");
 }
 function exerciseItem(name, tag = "") {
   const sub = summary(name);
@@ -129,12 +127,31 @@ function results() {
   parts.push(el("h2", {}, "Browse"), group(...Object.entries(LIBRARY).flatMap(([g, names]) => {
     const isOpen = openGroup === g;
     const head = el("button", { type: "button", class: "item", ariaExpanded: String(isOpen),
-      onclick: () => { openGroup = isOpen ? null : g; document.getElementById("results").replaceChildren(...results()); } },
+      onclick: () => { openGroup = isOpen ? null : g; addingIn = null; document.getElementById("results").replaceChildren(...results()); } },
       el("span", { class: "badge" }, g[0]), el("span", { class: "grow" }, el("b", {}, g)),
-      el("span", { class: "count" }, String(names.length)), icon("chevron"));
-    return isOpen ? [head, el("div", { class: "inner" }, ...names.map(n => exerciseItem(n)))] : [head];
+      el("span", { class: "count" }, String(Logic.namesIn(data, LIBRARY, g).length)), icon("chevron"));
+    return isOpen ? [head, el("div", { class: "inner" }, ...Logic.namesIn(data, LIBRARY, g).map(n => exerciseItem(n)), addRow(g))] : [head];
   })));
   return parts;
+}
+
+// Last row of an open category: a button, or a box to type a new exercise name.
+function addRow(g) {
+  const refresh = () => document.getElementById("results").replaceChildren(...results());
+  if (addingIn !== g)
+    return el("button", { type: "button", class: "item add", onclick: () => { addingIn = g; refresh(); document.getElementById("add-name").focus(); } },
+      el("span", { class: "grow" }, `+ Add exercise to ${g}`));
+  const input = el("input", { id: "add-name", maxLength: 60, autocomplete: "off", placeholder: "Exercise name", ariaLabel: `New ${g} exercise` });
+  const err = el("p", { class: "error", role: "alert" });
+  return el("form", { class: "add-form", onsubmit: e => {
+    e.preventDefault();
+    const name = input.value.trim();
+    const problem = Logic.nameError(data, name);
+    if (problem) { err.textContent = problem; return; }
+    addingIn = null;
+    open(name, g);
+  } }, el("div", { class: "row" }, input, el("button", { class: "main small-btn" }, "Add")),
+    button("Cancel", () => { addingIn = null; refresh(); }, "link"), err);
 }
 
 function home() {
@@ -186,15 +203,21 @@ function stepper(id, label, value, step, min, inputMode) {
     el("button", { type: "button", class: "step", ariaLabel: `More ${label.toLowerCase()}`, onclick: () => bump(step) }, "+"))];
 }
 
+const weightInput = () => document.getElementById("weight");
+const repsInput = () => document.getElementById("reps");
+
 function exercise() {
   const ex = screen.id ? data.exercises.find(e => e.id === screen.id) : null;
   if (screen.id && !ex) { screen = { name: "home" }; return home(); }
   const title = ex ? ex.name : screen.draft;
+  const group = ex ? ex.group : screen.group;
   const today = Logic.dateKey();
   const last = ex && Logic.lastTime(data, ex.id, today);
   const best = ex && Logic.pr(data, ex.id);
   const now = ex ? data.sets.filter(s => s.exerciseId === ex.id && s.date === today) : [];
-  const hint = now[now.length - 1] || (last && last.sets[0]) || { weight: "", reps: "" };
+  const lastWork = last && (last.sets.find(s => !s.warmup) || last.sets[0]);
+  const hint = now[now.length - 1] || lastWork || { weight: "", reps: "" };
+  const working = now.filter(s => !s.warmup).length;
   const [weight, weightRow] = stepper("weight", "Weight", hint.weight, 5, 0, "decimal");
   const [reps, repsRow] = stepper("reps", "Reps", hint.reps, 1, 1, "numeric");
   const form = el("form", { class: "panel", noValidate: true, onsubmit: e => {
@@ -206,33 +229,42 @@ function exercise() {
       if (!id) { // first set of a new exercise: add the exercise too
         const same = Logic.findByName(d, title);
         id = same ? same.id : newId();
-        if (!same) d.exercises.push({ id, name: title });
+        if (!same) d.exercises.push(group ? { id, name: title, group } : { id, name: title });
       }
-      d.sets.push({ id: newId(), exerciseId: id, date: Logic.dateKey(), at: Date.now(), weight: got.weight, reps: got.reps });
+      d.sets.push({ id: newId(), exerciseId: id, date: Logic.dateKey(), at: Date.now(), weight: got.weight, reps: got.reps, ...(warmup ? { warmup: true } : {}) });
     })) { screen = { name: "exercise", id }; return draw(); }
     form.querySelector(".error").textContent = message;
-  } }, el("p", { class: "eyebrow" }, `Set ${now.length + 1} · pounds`), weightRow, repsRow,
-    el("button", { class: "main" }, "Log set"), note());
+  } }, el("div", { class: "panel-top" },
+      el("p", { class: "eyebrow", style: "margin:0" }, warmup ? "Warm-up · pounds" : `Set ${working + 1} · pounds`),
+      el("button", { type: "button", class: "warm-toggle", ariaPressed: String(warmup),
+        onclick: () => { warmup = !warmup; const w = weight.value, r = reps.value; draw(); weightInput().value = w; repsInput().value = r; } },
+        el("span", { class: "w" }, "W"), "Warm-up")),
+    weightRow, repsRow,
+    el("button", { class: warmup ? "main warm" : "main" }, warmup ? "Log warm-up set" : "Log set"), note());
 
   return [
     backTo("Exercises", { name: "home" }),
     el("h1", {}, title),
     el("div", { class: "hero" },
       el("p", { class: "eyebrow" }, last ? `Last time · ${niceDate(last.date)}` : "Last time"),
-      ...(last ? last.sets.map((s, i) => el("div", { class: "line" }, el("span", { class: "n" }, `Set ${i + 1}`), setView(s)))
+      ...(last ? Logic.labels(last.sets).map((label, i) => el("div", { class: "line" },
+          label === "W" ? el("span", { class: "n warm-text" }, "Warm-up") : el("span", { class: "n" }, `Set ${label}`), setView(last.sets[i])))
         : [el("p", { class: "empty" }, "Nothing logged yet. Your first sets will show here next time.")])),
     el("div", { class: "pr" }, el("span", {}, el("span", { class: "chip" }, "PR"),
       el("span", { class: "soft small" }, best ? niceDate(best.date) : "Best ever")),
       best ? setView(best) : el("span", { class: "soft" }, "—")),
     now.length ? el("h2", {}, "Today") : null,
-    now.length ? el("div", { class: "group logged" }, ...now.map((s, i) => el("div", { class: "item" },
-      el("span", { class: "badge" }, String(i + 1)), el("span", { class: "grow" }, el("b", {}, setText(s))),
-      el("button", { type: "button", class: "del", ariaLabel: `Delete set ${i + 1}`,
-        onclick: () => ask(`Delete set ${i + 1} (${setText(s)})?`, "Delete", () => {
+    now.length ? el("div", { class: "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
+      const name = label === "W" ? "warm-up set" : `set ${label}`;
+      return el("div", { class: "item" },
+      el("span", { class: label === "W" ? "badge warm" : "badge", ariaLabel: label === "W" ? "Warm-up" : `Set ${label}` }, label),
+      el("span", { class: "grow" }, el("b", {}, setText(s))),
+      el("button", { type: "button", class: "del", ariaLabel: `Delete ${name}`,
+        onclick: () => ask(`Delete ${name} (${setText(s)})?`, "Delete", () => {
           message = "";
           change(d => { d.sets = d.sets.filter(x => x.id !== s.id); });
           draw();
-        }) }, "Delete")))) : null,
+        }) }, "Delete")); })) : null,
     form,
     ex ? el("div", { class: "links" },
       button("Rename", () => go({ name: "rename", id: ex.id }), "link"),
