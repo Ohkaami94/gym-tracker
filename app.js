@@ -1,6 +1,6 @@
 // Draws the screens and saves workouts in this browser.
 const KEY = "gym-tracker";
-const APP_VERSION = 10; // shown in Settings; keep in step with VERSION in sw.js
+const APP_VERSION = 11; // shown in Settings; keep in step with VERSION in sw.js
 const BEFORE_V2 = "gym-tracker-before-v2"; // copy of push/pull/legs data, kept in case of trouble
 const app = document.getElementById("app");
 let data = null;
@@ -501,6 +501,51 @@ draw();
   probe.remove();
   if (reported === 0 && navigator.standalone === true)
     document.documentElement.style.setProperty("--top", (screen.height >= 812 ? 50 : 20) + "px");
+})();
+
+// Swipe right from the left edge to go back, like in iPhone apps.
+// Works on any screen with a back button (or Cancel), by pressing that button.
+(() => {
+  const EDGE = 30;   // the swipe must start this close to the left edge
+  const FAR = 90;    // drag at least this far to go back
+  const page = document.getElementById("app");
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let startX = 0, startY = 0, mode = "off"; // "off", "maybe" or "swipe"
+  const backButton = () => page.querySelector(".back");
+  const slide = (x, animate) => {
+    page.style.transition = animate && !calm.matches ? "transform .2s ease-out" : "none";
+    page.style.transform = x ? `translateX(${x}px)` : "";
+  };
+  addEventListener("touchstart", e => {
+    const t = e.touches[0];
+    mode = e.touches.length === 1 && t.clientX <= EDGE && backButton() && !document.getElementById("dialog").open ? "maybe" : "off";
+    startX = t.clientX; startY = t.clientY;
+  }, { passive: true });
+  addEventListener("touchmove", e => {
+    if (mode === "off") return;
+    // A set being dragged in Edit mode wins over the swipe.
+    if (e.defaultPrevented) { if (mode === "swipe") slide(0, true); mode = "off"; return; }
+    const dx = e.touches[0].clientX - startX, dy = e.touches[0].clientY - startY;
+    if (mode === "maybe") {
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+      mode = dx > Math.abs(dy) ? "swipe" : "off"; // mostly sideways, or it's a scroll
+      if (mode === "off") return;
+      page.classList.add("swiping");
+    }
+    e.preventDefault(); // don't scroll while swiping
+    slide(Math.max(0, dx), false);
+  }, { passive: false });
+  const finish = e => {
+    if (mode !== "swipe") { mode = "off"; return; }
+    mode = "off";
+    const dx = e.changedTouches[0].clientX - startX;
+    const done = () => { page.classList.remove("swiping"); slide(0, false); };
+    if (dx < FAR) { slide(0, true); setTimeout(done, 200); return; }
+    slide(innerWidth, true);
+    setTimeout(() => { const b = backButton(); done(); if (b) b.click(); }, calm.matches ? 0 : 200);
+  };
+  addEventListener("touchend", finish);
+  addEventListener("touchcancel", e => { if (mode === "swipe") slide(0, true); mode = "off"; setTimeout(() => page.classList.remove("swiping"), 200); });
 })();
 
 // Ask the browser to keep this data when it is short of space. It may say no.

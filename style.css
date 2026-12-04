@@ -21,6 +21,7 @@ main { position:fixed; top:var(--top); left:0; right:0; bottom:0; overflow-y:aut
   padding:0 max(20px, calc((100% - 480px) / 2)) calc(40px + env(safe-area-inset-bottom)); }
 /* Space above the first line, kept out of the padding so the search bar sticks flush to the top. */
 main > :first-child { margin-top:12px; }
+main.swiping { box-shadow:-12px 0 32px rgba(0,0,0,.35); overflow-y:hidden; }
 h1 { font:700 34px/1.1 -apple-system,"SF Pro Display",system-ui,sans-serif; letter-spacing:-.02em; margin:4px 0 18px; overflow-wrap:anywhere; }
 h2 { font-size:13px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--faint); margin:28px 4px 10px; }
 p { margin:0 0 8px; }
