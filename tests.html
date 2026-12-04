@@ -79,6 +79,16 @@ eq("move works when times are equal", order(Logic.moveSet([{ id: "x", at: 5 }, {
 eq("sets shown in time order", Logic.inOrder([a3, a1, a2]).map(s => s.id), ["1", "2", "3"]);
 const shuffled = { version: 2, exercises: [{ id: "a", name: "Bench press" }], sets: [{ ...set("2026-12-01", 185, 7), at: 50 }, { ...set("2026-12-01", 185, 8), at: 10 }] };
 eq("last time follows set order", Logic.lastTime(shuffled, "a", T).sets.map(s => s.reps), [8, 7]);
+// Weeks and days
+eq("week starts Monday", Logic.weekDays("2026-12-03"), ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+eq("Sunday belongs to the week before", Logic.weekDays("2026-12-06")[0], "2026-11-30");
+eq("Monday starts its own week", Logic.weekDays("2026-12-07")[0], "2026-12-07");
+eq("week across new year", Logic.weekDays("2027-01-01")[0], "2026-12-28");
+eq("add days across month", Logic.addDays("2026-11-30", 7), "2026-12-07");
+const dayData = { version: 2, exercises: [{ id: "a", name: "Bench press" }, { id: "b", name: "Back squat" }, { id: "c", name: "Pull-up" }],
+  sets: [{ ...set(T, 225, 5, "b"), at: 10 }, { ...set(T, 185, 8, "a"), at: 20 }, { ...set(T, 225, 3, "b"), at: 30 }, { ...set("2026-12-02", 1, 1, "c"), at: 5 }] };
+eq("exercises on a day, in order started", Logic.exercisesOn(dayData, T).map(x => [x.exercise.id, x.sets.length]), [["b", 2], ["a", 1]]);
+eq("other days left out", Logic.exercisesOn(dayData, "2026-12-01"), []);
 eq("local date", Logic.dateKey(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 document.getElementById("out").textContent = `${lines.length - failed} passed, ${failed} failed\n` + lines.join("\n");
 </script></html>

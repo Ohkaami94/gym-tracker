@@ -22,6 +22,26 @@ const Logic = (() => {
     return { date, sets: inOrder(older.filter(s => s.date === date)) };
   }
 
+  // Dates as YYYY-MM-DD keys. Weeks run Monday to Sunday.
+  function addDays(key, n) {
+    const [y, m, d] = key.split("-").map(Number);
+    return dateKey(new Date(y, m - 1, d + n));
+  }
+  function weekDays(key) {
+    const [y, m, d] = key.split("-").map(Number);
+    const back = (new Date(y, m - 1, d).getDay() + 6) % 7; // days since Monday
+    return Array.from({ length: 7 }, (_, i) => addDays(key, i - back));
+  }
+
+  // Exercises logged on one date, in the order you started them, each with its sets.
+  function exercisesOn(data, date) {
+    const sets = data.sets.filter(s => s.date === date);
+    return data.exercises
+      .map(e => ({ exercise: e, sets: inOrder(sets.filter(s => s.exerciseId === e.id)) }))
+      .filter(x => x.sets.length)
+      .sort((a, b) => a.sets[0].at - b.sets[0].at);
+  }
+
   // Sets in the order they were done. "at" is the time logged; moving a set changes it.
   const inOrder = sets => [...sets].sort((a, b) => a.at - b.at);
 
@@ -133,5 +153,5 @@ const Logic = (() => {
     return { version: 2, exercises, sets };
   }
 
-  return { emptyData, dateKey, lastTime, pr, labels, inOrder, moveSet, namesIn, byRecent, matches, parseSet, nameError, findByName, parseData };
+  return { emptyData, dateKey, addDays, weekDays, exercisesOn, lastTime, pr, labels, inOrder, moveSet, namesIn, byRecent, matches, parseSet, nameError, findByName, parseData };
 })();

@@ -79,6 +79,7 @@ let addingIn = null;  // category whose Add exercise box is showing
 let warmup = false;   // Warm-up switch on the exercise screen
 let editing = false;  // Edit mode for today's sets
 let movedId = null;   // set that was just moved, briefly highlighted
+let dayShown = Logic.dateKey(); // day picked in the Monday-to-Sunday strip
 
 // Opens a saved exercise, or a new one that is saved with its first set.
 function open(name, group) {
@@ -105,6 +106,49 @@ function exerciseItem(name, tag = "") {
     tag ? el("span", { class: "tag" }, tag) : null, icon("chevron"));
 }
 
+// ---------- Monday to Sunday: what you logged each day ----------
+const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const longDay = key => { const [y, m, d] = key.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long" }); };
+
+function weekView() {
+  const today = Logic.dateKey();
+  const days = Logic.weekDays(dayShown);
+  const redraw = () => document.getElementById("results").replaceChildren(...results());
+  const thisWeek = days.includes(today);
+  const range = `${niceDate(days[0])} – ${niceDate(days[6])}`;
+  const strip = el("div", { class: "days", role: "group", ariaLabel: "Days of the week" }, ...days.map((key, i) => {
+    const logged = data.sets.some(s => s.date === key);
+    return el("button", { type: "button", class: key === today ? "day today" : "day", ariaPressed: String(key === dayShown),
+      ariaLabel: `${longDay(key)} ${niceDate(key)}${logged ? ", has workouts" : ""}`,
+      onclick: () => { dayShown = key; redraw(); } },
+      el("span", { class: "dname" }, DAY[i]), el("span", { class: "dnum" }, String(Number(key.slice(8)))),
+      el("span", { class: logged ? "ddot on" : "ddot" }));
+  }));
+  const done = Logic.exercisesOn(data, dayShown);
+  const title = dayShown === today ? "Today" : `${longDay(dayShown)}, ${niceDate(dayShown)}`;
+  return [
+    el("div", { class: "week-head" },
+      el("h2", {}, thisWeek ? "This week" : range),
+      el("span", { class: "week-nav" },
+        el("button", { type: "button", class: "nav-btn", ariaLabel: "Previous week", onclick: () => { dayShown = Logic.addDays(dayShown, -7); redraw(); } }, icon("back")),
+        thisWeek ? null : button("This week", () => { dayShown = today; redraw(); }, "link small-link"),
+        el("button", { type: "button", class: "nav-btn", ariaLabel: "Next week", disabled: days[6] >= today,
+          onclick: () => { const next = Logic.addDays(dayShown, 7); dayShown = next > today ? today : next; redraw(); } }, icon("chevron")))),
+    strip,
+    el("p", { class: "day-title" }, title),
+    done.length ? group(...done.map(({ exercise: e, sets }) => {
+      const work = sets.filter(s => !s.warmup);
+      const warm = sets.length - work.length;
+      const sub = [work.length ? work.map(setText).join(", ") : "", warm ? `${warm} warm-up${warm === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+      return el("button", { type: "button", class: "item", onclick: () => open(e.name) },
+        el("span", { class: "grow" }, el("b", {}, e.name), el("span", { class: "sub" }, sub)), icon("chevron"));
+    })) : el("p", { class: "soft small empty-day" }, dayShown === today
+      ? "Nothing logged yet today. Pick an exercise below or search."
+      : `Nothing logged on ${longDay(dayShown)}.`),
+  ];
+}
+
 function results() {
   const q = query.trim();
   if (q) {
@@ -124,9 +168,7 @@ function results() {
     return parts;
   }
   const parts = [];
-  const recent = Logic.byRecent(data);
-  if (recent.length) parts.push(el("h2", {}, "Your exercises"), group(...recent.map(e => exerciseItem(e.name))));
-  else parts.push(el("p", { class: "soft small", style: "margin:8px 4px 0" }, "Pick a category or search. An exercise joins your list when you log a set."));
+  parts.push(...weekView());
   parts.push(el("h2", {}, "Browse"), group(...Object.entries(LIBRARY).flatMap(([g, names]) => {
     const isOpen = openGroup === g;
     const head = el("button", { type: "button", class: "item", ariaExpanded: String(isOpen),
@@ -206,6 +248,71 @@ function stepper(id, label, value, step, min, inputMode) {
     el("button", { type: "button", class: "step", ariaLabel: `More ${label.toLowerCase()}`, onclick: () => bump(step) }, "+"))];
 }
 
+// Press and hold a row for half a second, then drag it. A quick swipe still scrolls.
+function draggable(list, onMove) {
+  const HOLD = 500, SLOP = 8;
+  let timer = null, drag = null, startY = 0, lastTouch = 0;
+  const rows = () => [...list.children];
+  const begin = (row, y) => {
+    startY = y;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      const items = rows();
+      const from = items.indexOf(row);
+      const tops = items.map(r => r.getBoundingClientRect().top);
+      const step = items.length > 1 ? tops[1] - tops[0] : row.getBoundingClientRect().height;
+      drag = { row, items, from, to: from, step };
+      row.classList.add("lifted");
+      list.classList.add("dragging");
+      if (navigator.vibrate) navigator.vibrate(15);
+    }, HOLD);
+  };
+  // Returns true while a drag is happening, so the page doesn't scroll.
+  const moveTo = y => {
+    if (timer && Math.abs(y - startY) > SLOP) { clearTimeout(timer); timer = null; }
+    if (!drag) return false;
+    const { row, items, from, step } = drag;
+    const last = items.length - 1;
+    const dy = Math.max(-from * step - step / 2, Math.min((last - from) * step + step / 2, y - startY));
+    row.style.transform = `translateY(${dy}px)`;
+    const to = Math.max(0, Math.min(last, from + Math.round(dy / step)));
+    drag.to = to;
+    items.forEach((r, i) => {
+      if (r === row) return;
+      const shift = from < to && i > from && i <= to ? -step : from > to && i >= to && i < from ? step : 0;
+      r.style.transform = shift ? `translateY(${shift}px)` : "";
+    });
+    return true;
+  };
+  const finish = () => {
+    clearTimeout(timer); timer = null;
+    if (!drag) return;
+    const { from, to, row, items } = drag;
+    drag = null;
+    items.forEach(r => { r.style.transform = ""; });
+    row.classList.remove("lifted");
+    list.classList.remove("dragging");
+    if (from !== to) onMove(from, to);
+  };
+  const startOn = e => { const row = e.target.closest(".item"); return row && !e.target.closest("button") ? row : null; };
+  list.addEventListener("touchstart", e => { lastTouch = Date.now(); const row = startOn(e); if (row && e.touches.length === 1) begin(row, e.touches[0].clientY); }, { passive: true });
+  list.addEventListener("touchmove", e => { if (moveTo(e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
+  list.addEventListener("touchend", finish);
+  list.addEventListener("touchcancel", finish);
+  list.addEventListener("contextmenu", e => e.preventDefault());
+  // Mouse, for testing on a computer.
+  list.addEventListener("mousedown", e => {
+    if (Date.now() - lastTouch < 800 || e.button !== 0) return;
+    const row = startOn(e); if (!row) return;
+    begin(row, e.clientY);
+    const mm = ev => moveTo(ev.clientY);
+    const mu = () => { finish(); removeEventListener("mousemove", mm); removeEventListener("mouseup", mu); };
+    addEventListener("mousemove", mm); addEventListener("mouseup", mu);
+  });
+  return list;
+}
+
 function exercise() {
   const ex = screen.id ? data.exercises.find(e => e.id === screen.id) : null;
   if (screen.id && !ex) { screen = { name: "home" }; return home(); }
@@ -264,30 +371,26 @@ function exercise() {
       el("span", { class: "soft small" }, best ? niceDate(best.date) : "Best ever")),
       best ? setView(best) : el("span", { class: "soft" }, "—")),
     now.length ? el("div", { class: "section-head" }, el("h2", {}, "Today"),
-      now.length > 1 || editing ? button(editing ? "Done" : "Edit", () => { editing = !editing; draw(); }, "link edit") : null) : null,
-    now.length ? el("div", { class: editing ? "group logged editing" : "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
+      button(editing ? "Done" : "Edit", () => { editing = !editing; draw(); }, "link edit")) : null,
+    now.length ? draggable(el("div", { class: editing ? "group logged editing" : "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
       const name = label === "W" ? "warm-up set" : `set ${label}`;
-      const move = to => {
-        const times = Logic.moveSet(now, i, to);
-        movedId = s.id;
-        if (change(d => { for (const x of d.sets) if (times[x.id] !== undefined) x.at = times[x.id]; })) draw();
-        movedId = null;
-        // Fade the highlight out after a moment.
-        setTimeout(() => document.querySelector(".item.moved")?.classList.remove("moved"), 400);
-      };
       return el("div", { class: s.id === movedId ? "item moved" : "item" },
       el("span", { class: label === "W" ? "badge warm" : "badge", ariaLabel: label === "W" ? "Warm-up" : `Set ${label}` }, label),
       el("span", { class: "grow" }, el("b", {}, setText(s))),
-      editing ? el("span", { class: "moves" },
-        el("button", { type: "button", class: "arrow", ariaLabel: `Move ${name} up`, disabled: i === 0, onclick: () => move(i - 1) }, "↑"),
-        el("button", { type: "button", class: "arrow", ariaLabel: `Move ${name} down`, disabled: i === now.length - 1, onclick: () => move(i + 1) }, "↓")) : null,
       editing ? el("button", { type: "button", class: "del", ariaLabel: `Delete ${name}`,
         onclick: () => ask(`Delete ${name} (${setText(s)})?`, "Delete", () => {
           message = "";
           change(d => { d.sets = d.sets.filter(x => x.id !== s.id); });
           draw();
-        }) }, "Delete") : null); })) : null,
-    editing ? el("p", { class: "soft small", style: "margin:8px 4px 0" }, "Use the arrows to put a set in the right place. Numbers update by themselves.") : null,
+        }) }, "Delete") : null); })), (from, to) => {
+      const times = Logic.moveSet(now, from, to);
+      movedId = now[from].id;
+      if (change(d => { for (const x of d.sets) if (times[x.id] !== undefined) x.at = times[x.id]; })) draw();
+      movedId = null;
+      // Fade the highlight out after a moment.
+      setTimeout(() => document.querySelector(".item.moved")?.classList.remove("moved"), 400);
+    }) : null,
+    now.length > 1 ? el("p", { class: "soft small hint-line" }, "Hold a set for half a second, then drag it to a new spot.") : null,
     form,
     ex ? el("div", { class: "links" },
       button("Rename", () => go({ name: "rename", id: ex.id }), "link"),
