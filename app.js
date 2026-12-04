@@ -1,6 +1,6 @@
 // Draws the screens and saves workouts in this browser.
 const KEY = "gym-tracker";
-const APP_VERSION = 9; // shown in Settings; keep in step with VERSION in sw.js
+const APP_VERSION = 10; // shown in Settings; keep in step with VERSION in sw.js
 const BEFORE_V2 = "gym-tracker-before-v2"; // copy of push/pull/legs data, kept in case of trouble
 const app = document.getElementById("app");
 let data = null;
@@ -48,7 +48,7 @@ function niceDate(key) {
   if (y !== new Date().getFullYear()) options.year = "numeric";
   return new Date(y, m - 1, d).toLocaleDateString("en-US", options);
 }
-function go(next) { message = ""; screen = next; draw(); scrollTo(0, 0); }
+function go(next) { message = ""; screen = next; draw(); document.getElementById("app").scrollTop = 0; }
 
 function ask(text, yes, action) {
   const box = document.getElementById("dialog");
@@ -93,19 +93,9 @@ function open(name, group) {
 }
 
 // ---------- Home: recent exercises, categories and search ----------
-function summary(name) {
-  const ex = Logic.findByName(data, name);
-  if (!ex) return "";
-  const today = Logic.dateKey();
-  const count = data.sets.filter(s => s.exerciseId === ex.id && s.date === today).length;
-  const last = Logic.lastTime(data, ex.id, today);
-  return [count ? `${count} ${count === 1 ? "set" : "sets"} today` : "",
-    last && last.sets.some(s => !s.warmup) ? `Last: ${last.sets.filter(s => !s.warmup).map(setText).join(", ")}` : (count ? "" : "No earlier workout")].filter(Boolean).join(" · ");
-}
 function exerciseItem(name, tag = "") {
-  const sub = summary(name);
   return el("button", { type: "button", class: "item", onclick: () => open(name) },
-    el("span", { class: "grow" }, el("b", {}, name), sub ? el("span", { class: "sub" }, sub) : null),
+    el("span", { class: "grow" }, el("b", {}, name)),
     tag ? el("span", { class: "tag" }, tag) : null, icon("chevron"));
 }
 
