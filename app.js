@@ -1,6 +1,6 @@
 // Draws the screens and saves workouts in this browser.
 const KEY = "gym-tracker";
-const APP_VERSION = 8; // shown in Settings; keep in step with VERSION in sw.js
+const APP_VERSION = 9; // shown in Settings; keep in step with VERSION in sw.js
 const BEFORE_V2 = "gym-tracker-before-v2"; // copy of push/pull/legs data, kept in case of trouble
 const app = document.getElementById("app");
 let data = null;
@@ -299,7 +299,7 @@ function draggable(list, onMove) {
     list.classList.remove("dragging");
     if (from !== to) onMove(from, to);
   };
-  const startOn = e => { const row = e.target.closest(".item"); return row && !e.target.closest("button") ? row : null; };
+  const startOn = e => { if (!list.classList.contains("editing")) return null; const row = e.target.closest(".item"); return row && !e.target.closest("button") ? row : null; };
   list.addEventListener("touchstart", e => { lastTouch = Date.now(); const row = startOn(e); if (row && e.touches.length === 1) begin(row, e.touches[0].clientY); }, { passive: true });
   list.addEventListener("touchmove", e => { if (moveTo(e.touches[0].clientY)) e.preventDefault(); }, { passive: false });
   list.addEventListener("touchend", finish);
@@ -384,7 +384,7 @@ function exercise() {
     now.length ? draggable(el("div", { class: editing ? "group logged editing" : "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
       const name = label === "W" ? "warm-up set" : `set ${label}`;
       return el("div", { class: s.id === movedId ? "item moved" : "item" },
-      el("span", { class: "grip", ariaHidden: "true" }, icon("grip")),
+      editing ? el("span", { class: "grip", ariaHidden: "true" }, icon("grip")) : null,
       el("span", { class: label === "W" ? "badge warm" : "badge", ariaLabel: label === "W" ? "Warm-up" : `Set ${label}` }, label),
       el("span", { class: "grow" }, el("b", {}, setText(s))),
       editing ? el("button", { type: "button", class: "del", ariaLabel: `Delete ${name}`,
@@ -400,7 +400,7 @@ function exercise() {
       // Fade the highlight out after a moment.
       setTimeout(() => document.querySelector(".item.moved")?.classList.remove("moved"), 400);
     }) : null,
-    now.length > 1 ? el("p", { class: "soft small hint-line" }, "Hold a set for half a second, then drag it to a new spot.") : null,
+    editing && now.length > 1 ? el("p", { class: "soft hint-line" }, "Hold a set, then drag it to a new spot.") : null,
     form,
     ex ? el("div", { class: "links" },
       button("Rename", () => go({ name: "rename", id: ex.id }), "link"),
