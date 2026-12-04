@@ -10,7 +10,7 @@ const Theme = (() => {
   function apply() {
     const look = choice === "auto" ? (phone.matches ? "dark" : "light") : choice;
     document.documentElement.dataset.theme = look;
-    document.querySelector("meta[name=theme-color]").content = look === "dark" ? "#14181f" : "#f2f5fa";
+    document.querySelector("meta[name=theme-color]").content = look === "dark" ? "#0b0d12" : "#f4f5f8";
   }
   phone.addEventListener("change", apply);
   apply();
