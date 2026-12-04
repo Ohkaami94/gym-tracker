@@ -69,6 +69,16 @@ const saved = { ...own, sets: [{ ...set(T, 90, 6, "x"), warmup: true }, set(T, 1
 eq("warm-up and category kept in backups", Logic.parseData(JSON.stringify(saved)), saved);
 throws("reject unknown category", () => Logic.parseData(JSON.stringify({ ...own, exercises: [{ id: "x", name: "a", group: "Cardio" }] })));
 throws("reject bad warm-up value", () => Logic.parseData(JSON.stringify({ ...saved, sets: [{ ...set(T, 1, 1, "x"), warmup: "yes" }] })));
+// Moving sets
+const a1 = { id: "1", at: 100 }, a2 = { id: "2", at: 200 }, a3 = { id: "3", at: 300 };
+const order = t => Object.entries(t).sort((x, y) => x[1] - y[1]).map(x => x[0]);
+eq("move last set to first", order(Logic.moveSet([a1, a2, a3], 2, 0)), ["3", "1", "2"]);
+eq("move first set down one", order(Logic.moveSet([a1, a2, a3], 0, 1)), ["2", "1", "3"]);
+eq("moving keeps the same times", Object.values(Logic.moveSet([a1, a2, a3], 2, 0)).sort(), [100, 200, 300]);
+eq("move works when times are equal", order(Logic.moveSet([{ id: "x", at: 5 }, { id: "y", at: 5 }], 1, 0)), ["y", "x"]);
+eq("sets shown in time order", Logic.inOrder([a3, a1, a2]).map(s => s.id), ["1", "2", "3"]);
+const shuffled = { version: 2, exercises: [{ id: "a", name: "Bench press" }], sets: [{ ...set("2026-12-01", 185, 7), at: 50 }, { ...set("2026-12-01", 185, 8), at: 10 }] };
+eq("last time follows set order", Logic.lastTime(shuffled, "a", T).sets.map(s => s.reps), [8, 7]);
 eq("local date", Logic.dateKey(new Date(2026, 0, 5, 23, 59)), "2026-01-05");
 document.getElementById("out").textContent = `${lines.length - failed} passed, ${failed} failed\n` + lines.join("\n");
 </script></html>

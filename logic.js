@@ -19,7 +19,23 @@ const Logic = (() => {
     const older = setsFor(data, exerciseId).filter(s => s.date < today);
     if (!older.length) return null;
     const date = older.reduce((m, s) => (s.date > m ? s.date : m), "");
-    return { date, sets: older.filter(s => s.date === date) };
+    return { date, sets: inOrder(older.filter(s => s.date === date)) };
+  }
+
+  // Sets in the order they were done. "at" is the time logged; moving a set changes it.
+  const inOrder = sets => [...sets].sort((a, b) => a.at - b.at);
+
+  // Moves one set from position "from" to position "to" in an ordered list.
+  // Returns the new "at" for every set, keeping the same times but in the new order.
+  function moveSet(sets, from, to) {
+    const ordered = inOrder(sets);
+    const times = ordered.map(s => s.at);
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved);
+    const result = {};
+    let prev = -Infinity;
+    ordered.forEach((s, i) => { prev = Math.max(times[i], prev + 1); result[s.id] = prev; });
+    return result;
   }
 
   // Heaviest working set (warm-ups don't count). If weights tie, more reps wins.
@@ -117,5 +133,5 @@ const Logic = (() => {
     return { version: 2, exercises, sets };
   }
 
-  return { emptyData, dateKey, lastTime, pr, labels, namesIn, byRecent, matches, parseSet, nameError, findByName, parseData };
+  return { emptyData, dateKey, lastTime, pr, labels, inOrder, moveSet, namesIn, byRecent, matches, parseSet, nameError, findByName, parseData };
 })();

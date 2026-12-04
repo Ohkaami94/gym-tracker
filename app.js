@@ -76,12 +76,15 @@ const setView = s => el("span", {}, el("span", { class: "num" }, String(s.weight
   el("span", { class: "unit" }, "×"), el("span", { class: "num" }, String(s.reps)));
 let openGroup = null; // which category is expanded on the home screen
 let addingIn = null;  // category whose Add exercise box is showing
-let warmup = false;   // Warm-up toggle on the exercise screen
+let warmup = false;   // Warm-up switch on the exercise screen
+let editing = false;  // Edit mode for today's sets
+let movedId = null;   // set that was just moved, briefly highlighted
 
 // Opens a saved exercise, or a new one that is saved with its first set.
 function open(name, group) {
   const saved = Logic.findByName(data, name);
   warmup = false;
+  editing = false;
   go(saved ? { name: "exercise", id: saved.id } : { name: "exercise", draft: name.trim(), group });
 }
 
@@ -203,9 +206,6 @@ function stepper(id, label, value, step, min, inputMode) {
     el("button", { type: "button", class: "step", ariaLabel: `More ${label.toLowerCase()}`, onclick: () => bump(step) }, "+"))];
 }
 
-const weightInput = () => document.getElementById("weight");
-const repsInput = () => document.getElementById("reps");
-
 function exercise() {
   const ex = screen.id ? data.exercises.find(e => e.id === screen.id) : null;
   if (screen.id && !ex) { screen = { name: "home" }; return home(); }
@@ -214,12 +214,23 @@ function exercise() {
   const today = Logic.dateKey();
   const last = ex && Logic.lastTime(data, ex.id, today);
   const best = ex && Logic.pr(data, ex.id);
-  const now = ex ? data.sets.filter(s => s.exerciseId === ex.id && s.date === today) : [];
+  const now = ex ? Logic.inOrder(data.sets.filter(s => s.exerciseId === ex.id && s.date === today)) : [];
+  if (!now.length) editing = false;
   const lastWork = last && (last.sets.find(s => !s.warmup) || last.sets[0]);
   const hint = now[now.length - 1] || lastWork || { weight: "", reps: "" };
   const working = now.filter(s => !s.warmup).length;
   const [weight, weightRow] = stepper("weight", "Weight", hint.weight, 5, 0, "decimal");
   const [reps, repsRow] = stepper("reps", "Reps", hint.reps, 1, 1, "numeric");
+  // The switch changes these in place, so the dot can slide smoothly.
+  const eyebrow = el("p", { class: "eyebrow", style: "margin:0" });
+  const logButton = el("button", { class: "main" });
+  const showWarmup = sw => {
+    if (sw) sw.ariaChecked = String(warmup);
+    eyebrow.textContent = warmup ? "Warm-up · pounds" : `Set ${working + 1} · pounds`;
+    logButton.className = warmup ? "main warm" : "main";
+    logButton.textContent = warmup ? "Log warm-up set" : "Log set";
+  };
+  showWarmup();
   const form = el("form", { class: "panel", noValidate: true, onsubmit: e => {
     e.preventDefault();
     const got = Logic.parseSet(weight.value, reps.value);
@@ -235,12 +246,11 @@ function exercise() {
     })) { screen = { name: "exercise", id }; return draw(); }
     form.querySelector(".error").textContent = message;
   } }, el("div", { class: "panel-top" },
-      el("p", { class: "eyebrow", style: "margin:0" }, warmup ? "Warm-up · pounds" : `Set ${working + 1} · pounds`),
-      el("button", { type: "button", class: "warm-toggle", ariaPressed: String(warmup),
-        onclick: () => { warmup = !warmup; const w = weight.value, r = reps.value; draw(); weightInput().value = w; repsInput().value = r; } },
-        el("span", { class: "w" }, "W"), "Warm-up")),
-    weightRow, repsRow,
-    el("button", { class: warmup ? "main warm" : "main" }, warmup ? "Log warm-up set" : "Log set"), note());
+      eyebrow,
+      el("button", { type: "button", class: "warm-switch", role: "switch", ariaChecked: String(warmup),
+        onclick: e => { warmup = !warmup; showWarmup(e.currentTarget); } },
+        el("span", {}, "Warm-up"), el("span", { class: "track" }, el("span", { class: "knob" })))),
+    weightRow, repsRow, logButton, note());
 
   return [
     backTo("Exercises", { name: "home" }),
@@ -253,18 +263,31 @@ function exercise() {
     el("div", { class: "pr" }, el("span", {}, el("span", { class: "chip" }, "PR"),
       el("span", { class: "soft small" }, best ? niceDate(best.date) : "Best ever")),
       best ? setView(best) : el("span", { class: "soft" }, "—")),
-    now.length ? el("h2", {}, "Today") : null,
-    now.length ? el("div", { class: "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
+    now.length ? el("div", { class: "section-head" }, el("h2", {}, "Today"),
+      now.length > 1 || editing ? button(editing ? "Done" : "Edit", () => { editing = !editing; draw(); }, "link edit") : null) : null,
+    now.length ? el("div", { class: editing ? "group logged editing" : "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
       const name = label === "W" ? "warm-up set" : `set ${label}`;
-      return el("div", { class: "item" },
+      const move = to => {
+        const times = Logic.moveSet(now, i, to);
+        movedId = s.id;
+        if (change(d => { for (const x of d.sets) if (times[x.id] !== undefined) x.at = times[x.id]; })) draw();
+        movedId = null;
+        // Fade the highlight out after a moment.
+        setTimeout(() => document.querySelector(".item.moved")?.classList.remove("moved"), 400);
+      };
+      return el("div", { class: s.id === movedId ? "item moved" : "item" },
       el("span", { class: label === "W" ? "badge warm" : "badge", ariaLabel: label === "W" ? "Warm-up" : `Set ${label}` }, label),
       el("span", { class: "grow" }, el("b", {}, setText(s))),
-      el("button", { type: "button", class: "del", ariaLabel: `Delete ${name}`,
+      editing ? el("span", { class: "moves" },
+        el("button", { type: "button", class: "arrow", ariaLabel: `Move ${name} up`, disabled: i === 0, onclick: () => move(i - 1) }, "↑"),
+        el("button", { type: "button", class: "arrow", ariaLabel: `Move ${name} down`, disabled: i === now.length - 1, onclick: () => move(i + 1) }, "↓")) : null,
+      editing ? el("button", { type: "button", class: "del", ariaLabel: `Delete ${name}`,
         onclick: () => ask(`Delete ${name} (${setText(s)})?`, "Delete", () => {
           message = "";
           change(d => { d.sets = d.sets.filter(x => x.id !== s.id); });
           draw();
-        }) }, "Delete")); })) : null,
+        }) }, "Delete") : null); })) : null,
+    editing ? el("p", { class: "soft small", style: "margin:8px 4px 0" }, "Use the arrows to put a set in the right place. Numbers update by themselves.") : null,
     form,
     ex ? el("div", { class: "links" },
       button("Rename", () => go({ name: "rename", id: ex.id }), "link"),

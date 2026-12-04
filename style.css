@@ -2,13 +2,13 @@
   color-scheme: light;
   --bg:#f4f5f8; --surface:#ffffff; --raised:#eef1f6; --ink:#0f1420; --soft:#5b6476; --faint:#8a93a3;
   --line:rgba(15,20,32,.08); --accent:#2f62e0; --accent2:#4b7bf5; --on:#ffffff; --glow:rgba(47,98,224,.18);
-  --hero1:#2f62e0; --hero2:#1d3f9e; --warm-bg:#fff1c7; --warm-ink:#8a5a00; --warm-on:#3d2800; --warm-btn:#f5c451; --warm-btn2:#ffd77a; --warm-glow:rgba(245,196,81,.35); --warm-hero:#ffe08a; --bad:#c4302b; --shadow:0 1px 2px rgba(15,20,32,.05), 0 8px 24px rgba(15,20,32,.06);
+  --hero1:#2f62e0; --hero2:#1d3f9e; --warm-bg:#fff1c7; --warm-ink:#8a5a00; --warm-on:#3d2800; --warm-btn:#f5c451; --warm-btn2:#ffd77a; --warm-glow:rgba(245,196,81,.35); --warm-hero:#ffe08a; --track:#e3e6ec; --bad:#c4302b; --shadow:0 1px 2px rgba(15,20,32,.05), 0 8px 24px rgba(15,20,32,.06);
 }
 :root[data-theme=dark] {
   color-scheme: dark;
   --bg:#0b0d12; --surface:#151922; --raised:#1d2230; --ink:#f2f4f8; --soft:#a0a8b8; --faint:#8b94a6;
   --line:rgba(255,255,255,.07); --accent:#5b8cff; --accent2:#7aa2ff; --on:#0b1430; --glow:rgba(91,140,255,.22);
-  --hero1:#22345f; --hero2:#141d33; --warm-bg:rgba(255,209,102,.16); --warm-ink:#ffd166; --warm-on:#2e2000; --warm-btn:#f2bf4e; --warm-btn2:#ffd77a; --warm-glow:rgba(255,209,102,.22); --warm-hero:#ffd98a; --bad:#ff7a72; --shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 12px 32px rgba(0,0,0,.35);
+  --hero1:#22345f; --hero2:#141d33; --warm-bg:rgba(255,209,102,.16); --warm-ink:#ffd166; --warm-on:#2e2000; --warm-btn:#f2bf4e; --warm-btn2:#ffd77a; --warm-glow:rgba(255,209,102,.22); --warm-hero:#ffd98a; --track:#39404f; --bad:#ff7a72; --shadow:0 1px 0 rgba(255,255,255,.04) inset, 0 12px 32px rgba(0,0,0,.35);
 }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.4 -apple-system,"SF Pro Text",system-ui,sans-serif;
@@ -71,12 +71,24 @@ input { width:100%; min-width:0; min-height:50px; border-radius:14px; border:1px
 .badge.warm { color:var(--warm-ink); background:var(--warm-bg); }
 .warm-text { color:var(--warm-hero) !important; }
 .panel-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
-.warm-toggle { display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:4px 12px 4px 4px; border-radius:20px;
-  background:var(--raised); color:var(--soft); font-size:15px; font-weight:600; }
-.warm-toggle .w { width:30px; height:30px; border-radius:15px; display:grid; place-items:center; font-size:14px; font-weight:800;
-  color:var(--warm-ink); background:var(--warm-bg); }
-.warm-toggle[aria-pressed=true] { background:var(--warm-bg); color:var(--warm-ink); }
-.warm-toggle[aria-pressed=true] .w { background:var(--warm-ink); color:var(--warm-on); }
+.warm-switch { display:inline-flex; align-items:center; gap:10px; min-height:44px; color:var(--soft); font-size:15px; font-weight:600; transition:color .25s; }
+.warm-switch .track { position:relative; width:51px; height:31px; border-radius:16px; background:var(--track); transition:background .25s ease; }
+.warm-switch .knob { position:absolute; top:2px; left:2px; width:27px; height:27px; border-radius:50%; background:#fff;
+  box-shadow:0 2px 6px rgba(0,0,0,.25), 0 0 1px rgba(0,0,0,.2); transition:transform .3s cubic-bezier(.3,1.4,.5,1); }
+.warm-switch:active .knob { width:31px; }
+.warm-switch[aria-checked=true] { color:var(--warm-ink); }
+.warm-switch[aria-checked=true] .track { background:var(--warm-btn); }
+.warm-switch[aria-checked=true] .knob { transform:translateX(20px); }
+.warm-switch[aria-checked=true]:active .knob { transform:translateX(16px); }
+.main { transition:background .25s, color .25s, box-shadow .25s; }
+.section-head { display:flex; align-items:center; justify-content:space-between; }
+.section-head .edit { font-size:15px; font-weight:600; margin:18px 4px 0 0; }
+.moves { display:flex; gap:6px; }
+.arrow { width:40px; height:40px; border-radius:12px; background:var(--raised); color:var(--accent); font-size:18px; font-weight:700; }
+.arrow:disabled { opacity:.3; cursor:default; }
+.logged .item { transition:background .6s; }
+.logged .item.moved { background:var(--glow); }
+@media (prefers-reduced-motion: reduce) { .warm-switch .knob, .warm-switch .track, .main, .logged .item { transition:none; } }
 .main.warm { background:linear-gradient(180deg, var(--warm-btn2), var(--warm-btn)); color:var(--warm-on); box-shadow:0 8px 20px var(--warm-glow); }
 .item.add { color:var(--accent); font-weight:600; }
 .add-form { padding:12px 16px 4px 66px; border-top:1px solid var(--line); }

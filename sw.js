@@ -1,7 +1,7 @@
 // Keeps a copy of the app so it opens without internet. It never touches workouts.
 // Change VERSION each time any app file changes, or phones will keep the old app.
 const PREFIX = "gym-tracker-";
-const VERSION = PREFIX + "5";
+const VERSION = PREFIX + "6";
 const FILES = ["./", "index.html", "style.css", "theme.js", "logic.js", "library.js", "app.js",
   "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 
