@@ -23,6 +23,12 @@ button.card { display:block; width:100%; text-align:left; }
 .row { display:flex; gap:10px; }
 .row > * { flex:1; min-width:0; }
 .set { display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--line); }
+.picks { background:var(--card); border:1px solid var(--line); border-radius:20px; overflow:hidden; }
+.pick { display:block; width:100%; text-align:left; border:0; border-radius:0; background:none; border-bottom:1px solid var(--line); padding:12px 18px; }
+.pick:last-child { border-bottom:0; }
+input[type=search] { -webkit-appearance:none; appearance:none; }
+#app > .error:empty { display:none; }
+.settings { margin-top:40px; }
 .big { font-size:24px; font-weight:600; }
 .hero { background:var(--hero); border-color:transparent; }
 .pr { font-weight:600; }

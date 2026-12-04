@@ -1,9 +1,7 @@
-// The rules of the app: routine order, last time, PRs and backups.
+// The rules of the app: last time, PRs, search, and reading saved data.
 // Nothing here touches the screen, so tests.html can check it directly.
 const Logic = (() => {
-  const DAYS = ["push", "pull", "legs"];
-
-  const emptyData = () => ({ version: 1, exercises: [], sets: [] });
+  const emptyData = () => ({ version: 2, exercises: [], sets: [] });
 
   // Local date as YYYY-MM-DD, so an evening workout is not saved as tomorrow.
   function dateKey(d = new Date()) {
@@ -12,15 +10,7 @@ const Logic = (() => {
   }
 
   const setsFor = (data, exerciseId) => data.sets.filter(s => s.exerciseId === exerciseId);
-
-  // Today's workout if one has begun, otherwise the next one in order.
-  function suggestion(data, today) {
-    if (!data.sets.length) return { day: "push", inProgress: false };
-    const latest = data.sets.reduce((a, b) =>
-      b.date > a.date || (b.date === a.date && b.at >= a.at) ? b : a);
-    if (latest.date === today) return { day: latest.day, inProgress: true };
-    return { day: DAYS[(DAYS.indexOf(latest.day) + 1) % 3], inProgress: false };
-  }
+  const key = name => name.trim().toLowerCase().replace(/\s+/g, " ");
 
   // Every set from the most recent date before today.
   function lastTime(data, exerciseId, today) {
@@ -37,6 +27,23 @@ const Logic = (() => {
         ? s : best, null);
   }
 
+  // Your exercises, most recently done first, then the rest A to Z.
+  function byRecent(data) {
+    const latest = {};
+    for (const s of data.sets) if (!latest[s.exerciseId] || s.at > latest[s.exerciseId]) latest[s.exerciseId] = s.at;
+    return [...data.exercises].sort((a, b) =>
+      (latest[b.id] || 0) - (latest[a.id] || 0) || a.name.localeCompare(b.name));
+  }
+
+  // True when every word typed appears in the name, in any order.
+  // Hyphens count as spaces, so "pull up" finds "Pull-up".
+  function matches(name, query) {
+    const clean = t => t.toLowerCase().replace(/[-–]/g, " ");
+    const words = clean(query).split(/\s+/).filter(Boolean);
+    const n = clean(name);
+    return words.every(w => n.includes(w));
+  }
+
   // Returns { weight, reps } or { error }.
   function parseSet(weightText, repsText) {
     const w = String(weightText).trim().replace(",", ".");
@@ -49,35 +56,47 @@ const Logic = (() => {
   }
 
   // Returns an error message, or "" when the name is fine.
-  function nameError(data, day, name, ignoreId) {
-    const n = name.trim().toLowerCase();
-    if (!n) return "Enter a name.";
-    if (data.exercises.some(e => e.id !== ignoreId && e.day === day && e.name.toLowerCase() === n))
-      return "That exercise is already on this day.";
+  function nameError(data, name, ignoreId) {
+    if (!name.trim()) return "Enter a name.";
+    if (name.trim().length > 60) return "Use 60 characters or fewer.";
+    if (data.exercises.some(e => e.id !== ignoreId && key(e.name) === key(name)))
+      return "You already have an exercise with that name.";
     return "";
   }
 
-  // Reads saved data or a backup. Throws if anything is not as expected.
+  const findByName = (data, name) => data.exercises.find(e => key(e.name) === key(name)) || null;
+
+  // Reads saved data or a backup, from this version or the push/pull/legs one.
+  // Throws if anything is not as expected.
   function parseData(text) {
     const d = JSON.parse(text);
-    if (!d || d.version !== 1 || !Array.isArray(d.exercises) || !Array.isArray(d.sets))
+    if (!d || (d.version !== 1 && d.version !== 2) || !Array.isArray(d.exercises) || !Array.isArray(d.sets))
       throw new Error("Not a Gym Tracker backup");
     const ids = new Set();
     for (const e of d.exercises) {
-      if (!e || typeof e.id !== "string" || typeof e.name !== "string" || !e.name.trim() ||
-          !DAYS.includes(e.day) || ids.has(e.id)) throw new Error("Bad exercise");
+      if (!e || typeof e.id !== "string" || typeof e.name !== "string" || !e.name.trim() || ids.has(e.id) ||
+          (d.version === 1 && !["push", "pull", "legs"].includes(e.day))) throw new Error("Bad exercise");
       ids.add(e.id);
     }
     const setIds = new Set();
     for (const s of d.sets) {
       if (!s || typeof s.id !== "string" || setIds.has(s.id) || !ids.has(s.exerciseId) ||
-          !DAYS.includes(s.day) || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !Number.isFinite(s.at) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !Number.isFinite(s.at) ||
           !Number.isFinite(s.weight) || s.weight < 0 || !Number.isInteger(s.reps) || s.reps < 1)
         throw new Error("Bad set");
       setIds.add(s.id);
     }
-    return d;
+    // Older data had days. Exercises with the same name on two days become one.
+    const keep = {}, moveTo = {}, exercises = [];
+    for (const e of d.exercises) {
+      const k = key(e.name);
+      if (keep[k]) { moveTo[e.id] = keep[k]; continue; }
+      keep[k] = e.id; moveTo[e.id] = e.id;
+      exercises.push({ id: e.id, name: e.name.trim() });
+    }
+    const sets = d.sets.map(s => ({ id: s.id, exerciseId: moveTo[s.exerciseId], date: s.date, at: s.at, weight: s.weight, reps: s.reps }));
+    return { version: 2, exercises, sets };
   }
 
-  return { DAYS, emptyData, dateKey, suggestion, lastTime, pr, parseSet, nameError, parseData };
+  return { emptyData, dateKey, lastTime, pr, byRecent, matches, parseSet, nameError, findByName, parseData };
 })();
