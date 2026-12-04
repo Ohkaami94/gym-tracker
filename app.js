@@ -1,5 +1,6 @@
 // Draws the screens and saves workouts in this browser.
 const KEY = "gym-tracker";
+const APP_VERSION = 8; // shown in Settings; keep in step with VERSION in sw.js
 const BEFORE_V2 = "gym-tracker-before-v2"; // copy of push/pull/legs data, kept in case of trouble
 const app = document.getElementById("app");
 let data = null;
@@ -66,6 +67,8 @@ const ICON = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>',
+  grip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M5 8h14M5 12h14M5 16h14"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
 };
 function icon(name) { const t = document.createElement("template"); t.innerHTML = ICON[name]; return t.content.firstChild; }
@@ -119,7 +122,7 @@ function weekView() {
   const range = `${niceDate(days[0])} – ${niceDate(days[6])}`;
   const strip = el("div", { class: "days", role: "group", ariaLabel: "Days of the week" }, ...days.map((key, i) => {
     const logged = data.sets.some(s => s.date === key);
-    return el("button", { type: "button", class: key === today ? "day today" : "day", ariaPressed: String(key === dayShown),
+    return el("button", { type: "button", class: key === today ? "day today" : "day", ariaPressed: String(key === dayShown), disabled: key > today,
       ariaLabel: `${longDay(key)} ${niceDate(key)}${logged ? ", has workouts" : ""}`,
       onclick: () => { dayShown = key; redraw(); } },
       el("span", { class: "dname" }, DAY[i]), el("span", { class: "dnum" }, String(Number(key.slice(8)))),
@@ -232,6 +235,7 @@ function settings() {
       button("Restore", () => document.getElementById("file").click(), "ghost")),
     note(),
     offlineReady ? el("p", { class: "status" }, el("span", { class: "dot" }), "Ready to use without internet") : null,
+    el("p", { class: "soft small", style: "margin:24px 4px 0" }, `Version ${APP_VERSION}`),
   ];
 }
 
@@ -318,10 +322,12 @@ function exercise() {
   if (screen.id && !ex) { screen = { name: "home" }; return home(); }
   const title = ex ? ex.name : screen.draft;
   const group = ex ? ex.group : screen.group;
-  const today = Logic.dateKey();
-  const last = ex && Logic.lastTime(data, ex.id, today);
+  const day = dayShown > Logic.dateKey() ? Logic.dateKey() : dayShown; // sets are logged on this day
+  const isToday = day === Logic.dateKey();
+  const dayName = isToday ? "Today" : `${longDay(day)}, ${niceDate(day)}`;
+  const last = ex && Logic.lastTime(data, ex.id, day);
   const best = ex && Logic.pr(data, ex.id);
-  const now = ex ? Logic.inOrder(data.sets.filter(s => s.exerciseId === ex.id && s.date === today)) : [];
+  const now = ex ? Logic.inOrder(data.sets.filter(s => s.exerciseId === ex.id && s.date === day)) : [];
   if (!now.length) editing = false;
   const lastWork = last && (last.sets.find(s => !s.warmup) || last.sets[0]);
   const hint = now[now.length - 1] || lastWork || { weight: "", reps: "" };
@@ -335,7 +341,7 @@ function exercise() {
     if (sw) sw.ariaChecked = String(warmup);
     eyebrow.textContent = warmup ? "Warm-up · pounds" : `Set ${working + 1} · pounds`;
     logButton.className = warmup ? "main warm" : "main";
-    logButton.textContent = warmup ? "Log warm-up set" : "Log set";
+    logButton.textContent = (warmup ? "Log warm-up set" : "Log set") + (isToday ? "" : ` for ${longDay(day).slice(0, 3)}`);
   };
   showWarmup();
   const form = el("form", { class: "panel", noValidate: true, onsubmit: e => {
@@ -349,7 +355,7 @@ function exercise() {
         id = same ? same.id : newId();
         if (!same) d.exercises.push(group ? { id, name: title, group } : { id, name: title });
       }
-      d.sets.push({ id: newId(), exerciseId: id, date: Logic.dateKey(), at: Date.now(), weight: got.weight, reps: got.reps, ...(warmup ? { warmup: true } : {}) });
+      d.sets.push({ id: newId(), exerciseId: id, date: day, at: Date.now(), weight: got.weight, reps: got.reps, ...(warmup ? { warmup: true } : {}) });
     })) { screen = { name: "exercise", id }; return draw(); }
     form.querySelector(".error").textContent = message;
   } }, el("div", { class: "panel-top" },
@@ -362,6 +368,9 @@ function exercise() {
   return [
     backTo("Exercises", { name: "home" }),
     el("h1", {}, title),
+    isToday ? null : el("div", { class: "past-day" },
+      el("span", {}, `Logging for ${longDay(day).slice(0, 3)}, ${niceDate(day)}`),
+      button("Go to today", () => { dayShown = Logic.dateKey(); draw(); }, "link small-link")),
     el("div", { class: "hero" },
       el("p", { class: "eyebrow" }, last ? `Last time · ${niceDate(last.date)}` : "Last time"),
       ...(last ? Logic.labels(last.sets).map((label, i) => el("div", { class: "line" },
@@ -370,11 +379,12 @@ function exercise() {
     el("div", { class: "pr" }, el("span", {}, el("span", { class: "chip" }, "PR"),
       el("span", { class: "soft small" }, best ? niceDate(best.date) : "Best ever")),
       best ? setView(best) : el("span", { class: "soft" }, "—")),
-    now.length ? el("div", { class: "section-head" }, el("h2", {}, "Today"),
+    now.length ? el("div", { class: "section-head" }, el("h2", {}, dayName),
       button(editing ? "Done" : "Edit", () => { editing = !editing; draw(); }, "link edit")) : null,
     now.length ? draggable(el("div", { class: editing ? "group logged editing" : "group logged" }, ...Logic.labels(now).map((label, i) => { const s = now[i];
       const name = label === "W" ? "warm-up set" : `set ${label}`;
       return el("div", { class: s.id === movedId ? "item moved" : "item" },
+      el("span", { class: "grip", ariaHidden: "true" }, icon("grip")),
       el("span", { class: label === "W" ? "badge warm" : "badge", ariaLabel: label === "W" ? "Warm-up" : `Set ${label}` }, label),
       el("span", { class: "grow" }, el("b", {}, setText(s))),
       editing ? el("button", { type: "button", class: "del", ariaLabel: `Delete ${name}`,
@@ -382,7 +392,7 @@ function exercise() {
           message = "";
           change(d => { d.sets = d.sets.filter(x => x.id !== s.id); });
           draw();
-        }) }, "Delete") : null); })), (from, to) => {
+        }) }, icon("trash")) : null); })), (from, to) => {
       const times = Logic.moveSet(now, from, to);
       movedId = now[from].id;
       if (change(d => { for (const x of d.sets) if (times[x.id] !== undefined) x.at = times[x.id]; })) draw();
@@ -484,10 +494,24 @@ window.addEventListener("storage", () => { refresh(); draw(); });
 // Update the date if the app was left open overnight, without clearing what is being typed.
 let shownDate = Logic.dateKey();
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && Logic.dateKey() !== shownDate) { shownDate = Logic.dateKey(); refresh(); draw(); }
+  if (!document.hidden && Logic.dateKey() !== shownDate) {
+    if (dayShown === shownDate) dayShown = Logic.dateKey(); // was on today, so move to the new today
+    shownDate = Logic.dateKey(); refresh(); draw();
+  }
 });
 refresh();
 draw();
+
+// Make room for the clock, battery and Dynamic Island. If the phone reports no room
+// but the app is running from the Home Screen, use a typical iPhone height instead.
+(() => {
+  const probe = el("div", { style: "position:fixed;top:0;height:env(safe-area-inset-top);visibility:hidden" });
+  document.body.append(probe);
+  const reported = probe.getBoundingClientRect().height;
+  probe.remove();
+  if (reported === 0 && navigator.standalone === true)
+    document.documentElement.style.setProperty("--top", (screen.height >= 812 ? 50 : 20) + "px");
+})();
 
 // Ask the browser to keep this data when it is short of space. It may say no.
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
